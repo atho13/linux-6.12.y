@@ -1,0 +1,42 @@
+name: Auto Patch RTL8189FS 6.12
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Fix Remaining 4 Lines Globally
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("drivers/net/wireless/realtek/rtl8189fs/os_dep/linux/ioctl_cfg80211.c")
+          s = p.read_text()
+
+          # Ganti 3 baris *cookie yang tersisa di remain_on_channel
+          s = s.replace("remain_on_ch_cookie = *cookie;", "remain_on_ch_cookie = cookie;")
+          s = s.replace("p2p_roch_cmd(padapter, *cookie,", "p2p_roch_cmd(padapter, cookie,")
+          s = s.replace("rtw_cfg80211_ready_on_channel(wdev, *cookie,", "rtw_cfg80211_ready_on_channel(wdev, cookie,")
+
+          # Kembalikan komentar yang terpotong di baris 7382
+          s = s.replace("/cookie generation */", "/* cookie generation */")
+
+          p.write_text(s)
+          print("=== BERHASIL DISIMPAN ===")
+          PY
+
+      - name: Commit & Push Changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@://github.com"
+          git add .
+          git diff --cached --quiet || git commit -m "Fix 4 remaining lines in ioctl_cfg80211.c"
+          git push
